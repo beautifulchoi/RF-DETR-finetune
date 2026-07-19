@@ -17,7 +17,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--split", choices=("test", "val"), default="test")
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--num-workers", type=int, default=0)
-    parser.add_argument("--device", default="cuda:0")
+    parser.add_argument("--device", default="cuda")
     parser.add_argument("--output", type=Path, default=Path("evaluation.json"))
     return parser
 

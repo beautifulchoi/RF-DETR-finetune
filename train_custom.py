@@ -20,7 +20,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--resolution", type=int)
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--device", default="cuda:0")
+    parser.add_argument("--device", default="cuda")
     parser.add_argument("--output-dir", type=Path, default=Path("outputs/custom_csv_mask"))
     return parser
 

@@ -4,7 +4,7 @@ Upstream RF-DETR revision: `f8c8d3c2ce8a043dbcad515794140b8ffff34733` (`develop`
 
 ## Upstream files modified
 
-None. The native RF-DETR COCO loader, training loop, inference path, evaluation callbacks, checkpoint loader, and weight cache are unchanged.
+- `src/rfdetr/training/trainer.py`: accepts the single-device list emitted by RF-DETR's own `cuda:0` resolver when checking for distributed execution. This is the smallest fix for a verified upstream crash in the configurable one-GPU path; the native trainer behavior is otherwise unchanged.
 
 ## New files added
 
@@ -31,6 +31,7 @@ None. The native RF-DETR COCO loader, training loop, inference path, evaluation 
 - The converter records source paths, normalized split, camera tag, class, empty-mask state, output path, and component count in `manifest.json`.
 - The validator loads every split through `pycocotools.COCO`, decodes every RLE, checks geometry and source provenance, writes a concise JSON report, and saves overlays.
 - Training and evaluation use RF-DETR's native high-level API; inference loads checkpoints with `RFDETR.from_checkpoint`.
+- The CLI defaults to `cuda` for one visible GPU and also supports explicit `cuda:0` after the minimal trainer compatibility fix above.
 
 ## Behavior intentionally left unchanged
 
@@ -41,5 +42,6 @@ None. The native RF-DETR COCO loader, training loop, inference path, evaluation 
 
 - `pycocotools` was installed in the existing Python 3.9 environment because it was missing and is required by the validator.
 - The requested editable install was executed in a temporary Python 3.10 virtual environment with `--no-deps`; it succeeded without installing the PyTorch stack. Its `pip check` reports the intentionally omitted RF-DETR runtime dependencies because that isolated environment has no dependencies.
+- The host Python 3.9 environment has CUDA-enabled Torch 2.8.0+cu128 and was not changed. RF-DETR 1.8.3 requires Python >=3.10 and Transformers 5.x also requires Python >=3.10, so the one-GPU acceptance run used an already-existing Python 3.10 CUDA environment with Torch 2.11.0+cu130 plus a disposable non-Torch dependency overlay. Neither installed Torch environment was modified.
 - The existing environment's `pip check` was not clean before this work: `mmcv 1.3.0` reports missing `addict` and `yapf`. Those unrelated packages were not changed.
-- The active environment is Python 3.9.5 with CPU-only Torch 2.8.0 and TorchVision 0.23.0, while RF-DETR 1.8.3 requires Python >=3.10 and the acceptance command requires one visible CUDA GPU. The adapter and validator were smoke-tested on the available Python 3.9 environment; the RF-DETR one-epoch GPU acceptance run remains blocked by this runtime mismatch.
+- The one-GPU acceptance run completed with `CUDA_VISIBLE_DEVICES=0`, trained `seg-nano` for exactly one epoch, created checkpoints, evaluated the test split with box and mask metrics, reloaded a checkpoint in fresh processes, and saved an inference visualization plus `predictions.json`.

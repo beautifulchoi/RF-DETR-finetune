@@ -124,12 +124,14 @@ def _accelerator_has_multiple_auto_devices(accelerator: str | None) -> bool:
     return False
 
 
-def _requests_multiple_devices(devices: int | str, accelerator: str | None = None) -> bool:
+def _requests_multiple_devices(devices: int | str | list[int] | tuple[int, ...], accelerator: str | None = None) -> bool:
     """Return whether the configured devices value explicitly requests multiple devices."""
     if isinstance(devices, int):
         if devices == -1:
             return _accelerator_has_multiple_auto_devices(accelerator)
         return devices > 1
+    if isinstance(devices, (list, tuple)):
+        return len(devices) > 1
     devices_name = devices.strip().lower()
     if devices_name in ("auto", "-1"):
         return _accelerator_has_multiple_auto_devices(accelerator)

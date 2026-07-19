@@ -14,7 +14,7 @@
 <h1>Fine-tune RF-DETR from CSV images and binary masks</h1>
 <p class="lead">This project converts a fixed CSV holdout assignment into the standard COCO directory layout expected by RF-DETR. It keeps the upstream training, evaluation, inference, checkpoint, and augmentation paths intact.</p>
 
-<div class="panel"><strong>Checked-out upstream source</strong><br>RF-DETR commit <code>f8c8d3c2ce8a043dbcad515794140b8ffff34733</code>, package version <code>1.8.3</code>. The adapter was added without upstream source modifications.</div>
+<div class="panel"><strong>Checked-out upstream source</strong><br>RF-DETR commit <code>f8c8d3c2ce8a043dbcad515794140b8ffff34733</code>, package version <code>1.8.3</code>. One minimal upstream trainer compatibility fix accepts the single-device list emitted by its own explicit <code>cuda:0</code> resolver.</div>
 
 <h2>1. Environment setup</h2>
 <p>Use Python 3.10 or newer for RF-DETR 1.8.3. Preserve the existing Torch, TorchVision, TorchAudio, CUDA, and driver installation. Do not use a blanket upgrade.</p>
