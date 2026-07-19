@@ -18,6 +18,7 @@ Upstream RF-DETR revision: `f8c8d3c2ce8a043dbcad515794140b8ffff34733` (`develop`
 - `tools/rfdetr_cli_common.py`: segmentation variant and supported checkpoint loading helpers.
 - `tools/verify_pretrained.py`: RF-DETR cache/download behavior recorder.
 - `train_custom.py`, `evaluate_custom.py`, `infer_custom.py`: native RF-DETR training, evaluation, and inference CLIs.
+- `script/train.sh`, `script/inference.sh`: self-contained one-GPU training and inference wrappers with editable in-file variables.
 - `tests/custom_csv_mask/test_csv_mask_pipeline.py`: synthetic adapter and validation coverage.
 - `requirements.txt`: only the additional runtime dependency needed by the adapter and validator.
 - `TRAINING_GUIDE.html`: offline setup and workflow guide.
@@ -32,6 +33,7 @@ Upstream RF-DETR revision: `f8c8d3c2ce8a043dbcad515794140b8ffff34733` (`develop`
 - The validator loads every split through `pycocotools.COCO`, decodes every RLE, checks geometry and source provenance, writes a concise JSON report, and saves overlays.
 - Training and evaluation use RF-DETR's native high-level API; inference loads checkpoints with `RFDETR.from_checkpoint`.
 - The CLI defaults to `cuda` for one visible GPU and also supports explicit `cuda:0` after the minimal trainer compatibility fix above.
+- The Bash wrappers run the existing CLIs with fixed variables inside each script and do not forward command-line arguments.
 
 ## Behavior intentionally left unchanged
 

@@ -28,6 +28,25 @@ RF-DETR uses a DINOv2 vision transformer backbone and supports object detection,
 
 The published RF-DETR sizes were created with neural architecture search (NAS) — and the same NAS method is now available on the [Roboflow platform](https://app.roboflow.com/), so you can discover the best architecture for your own dataset. Learn more in the [NAS docs](https://docs.roboflow.com/train/neural-architecture-search).
 
+## Custom CSV and Binary-Mask Workflow
+
+This checkout includes a project-local workflow for converting CSV image/mask rows into RF-DETR COCO folders, training segmentation Nano, and running inference:
+
+```bash
+python tools/prepare_csv_mask_coco.py labels.csv prepared_dataset \
+  --image-col image_path --mask-col mask_path --split-col holdout
+python tools/validate_coco_dataset.py prepared_dataset
+```
+
+The self-contained Bash wrappers keep their run settings as variables near the top of each file. Edit the paths or training values directly, then run them without passing arguments:
+
+```bash
+./script/train.sh
+./script/inference.sh
+```
+
+`script/train.sh` uses one visible GPU, `seg-nano`, one epoch, and writes checkpoints to `outputs/custom_csv_mask`. `script/inference.sh` loads `checkpoint_best_total.pth` from that directory, reads test images from `prepared_dataset`, and writes overlays plus `predictions.json` to `outputs/custom_csv_mask/predictions`. See [TRAINING_GUIDE.html](TRAINING_GUIDE.html) for the complete offline workflow.
+
 https://github.com/user-attachments/assets/add23fd1-266f-4538-8809-d7dd5767e8e6
 
 ## Install
