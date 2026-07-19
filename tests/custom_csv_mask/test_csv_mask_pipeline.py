@@ -185,6 +185,38 @@ def test_validation_loads_generated_coco_and_decodes_rle(tmp_path: Path) -> None
     assert list((output / "validation_overlays").glob("*.png"))
 
 
+def test_validation_checks_manifest_sources_and_camera_bucket(tmp_path: Path) -> None:
+    image = tmp_path / "cam1_image.png"
+    mask = tmp_path / "cam1_mask.png"
+    valid_image = tmp_path / "cam2_valid_image.png"
+    valid_mask = tmp_path / "cam2_valid_mask.png"
+    csv_path = tmp_path / "labels.csv"
+    _write_image(image)
+    _write_image(mask, mask=True)
+    _write_image(valid_image)
+    _write_image(valid_mask, mask=True)
+    _write_csv(
+        csv_path,
+        [
+            {"image": image.name, "mask": mask.name, "split": "train"},
+            {"image": valid_image.name, "mask": valid_mask.name, "split": "valid"},
+        ],
+    )
+    output = tmp_path / "prepared"
+    prepare_dataset(csv_path, output, image_col="image", mask_col="mask", split_col="split")
+    manifest_path = output / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest[0]["camera"] = "cam4"
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="unsupported camera"):
+        validate_dataset(output)
+    manifest[0]["camera"] = "cam1"
+    manifest_path.write_text(json.dumps(manifest))
+    mask.unlink()
+    with pytest.raises(ValueError, match="missing source mask"):
+        validate_dataset(output)
+
+
 @pytest.mark.gpu
 def test_one_forward_prediction_from_selected_pretrained_model(tmp_path: Path) -> None:
     if sys.version_info < (3, 10):

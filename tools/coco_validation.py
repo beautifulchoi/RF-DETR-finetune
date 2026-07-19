@@ -24,6 +24,7 @@ extract_camera_tag = core_module.extract_camera_tag
 
 JsonValue = Union[str, int, float, bool, None, list["JsonValue"], dict[str, "JsonValue"]]
 TOLERANCE: Final = 1e-4
+KNOWN_CAMERAS: Final = frozenset(("cam1", "cam2", "cam3"))
 
 
 class CocoValidationError(ValueError):
@@ -126,6 +127,10 @@ def _check_manifest(entries: tuple[ManifestEntry, ...]) -> dict[str, ManifestEnt
     source_splits: dict[str, str] = {}
     by_output: dict[str, ManifestEntry] = {}
     for entry in entries:
+        if entry["split"] not in SPLITS:
+            raise CocoValidationError(f"manifest has invalid split {entry['split']!r}")
+        if entry["camera"] not in KNOWN_CAMERAS and entry["camera"] != "unknown":
+            raise CocoValidationError(f"manifest has unsupported camera tag {entry['camera']!r}")
         previous = source_splits.get(entry["source_image"])
         if previous is not None and previous != entry["split"]:
             raise CocoValidationError(f"source image {entry['source_image']} appears in multiple splits")
@@ -138,6 +143,28 @@ def _check_manifest(entries: tuple[ManifestEntry, ...]) -> dict[str, ManifestEnt
                 raise CocoValidationError(f"duplicate output image {output_image} in manifest")
             by_output[output_image] = entry
     return by_output
+
+
+def _validate_manifest_sources(entries: tuple[ManifestEntry, ...]) -> None:
+    for entry in entries:
+        image_path = Path(entry["source_image"]).expanduser()
+        mask_path = Path(entry["source_mask"]).expanduser()
+        if not image_path.exists():
+            raise CocoValidationError(f"missing source image file: {image_path}")
+        if not mask_path.exists():
+            raise CocoValidationError(f"missing source mask file: {mask_path}")
+        try:
+            with Image.open(image_path) as image_handle:
+                image_handle.verify()
+            with Image.open(mask_path) as mask_handle:
+                mask_handle.verify()
+            with Image.open(image_path) as image_handle, Image.open(mask_path) as mask_handle:
+                if image_handle.size != mask_handle.size:
+                    raise CocoValidationError(
+                        f"source image/mask size mismatch: {image_path} != {mask_path}"
+                    )
+        except (OSError, ValueError) as error:
+            raise CocoValidationError(f"unreadable source image or mask: {error}") from error
 
 
 def _validate_split(dataset_dir: Path, split: str, allow_unknown_camera: bool, overlay_count: int, manifest: dict[str, ManifestEntry]) -> SplitReport:
@@ -206,7 +233,10 @@ def _validate_split(dataset_dir: Path, split: str, allow_unknown_camera: bool, o
         annotations_for_image = annotations_by_image.get(image["id"], [])
         if not annotations_for_image:
             empty_masks += 1
-        entry = manifest.get(f"{split}/{file_name}")
+        manifest_key = f"{split}/{file_name}"
+        if manifest and manifest_key not in manifest:
+            raise CocoValidationError(f"COCO image is missing from manifest: {manifest_key}")
+        entry = manifest.get(manifest_key)
         camera = entry["camera"] if entry else extract_camera_tag(file_name) or "unknown"
         if camera == "unknown" and not allow_unknown_camera:
             raise CocoValidationError(f"image {file_name} has no cam1/cam2/cam3 tag; pass --allow-unknown-camera")
@@ -221,6 +251,7 @@ def _validate_split(dataset_dir: Path, split: str, allow_unknown_camera: bool, o
 def validate_dataset(dataset_dir: str | Path, *, allow_unknown_camera: bool = False, overlay_count: int = 3) -> ValidationReport:
     root = Path(dataset_dir).expanduser().resolve()
     entries = _load_manifest(root)
+    _validate_manifest_sources(entries)
     manifest = _check_manifest(entries)
     reports = {split: _validate_split(root, split, allow_unknown_camera, overlay_count, manifest) for split in SPLITS}
     if reports["train"]["images"] == 0:
