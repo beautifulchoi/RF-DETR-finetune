@@ -1,0 +1,7 @@
+{
+  "include": ["tools", "tests/custom_csv_mask"],
+  "exclude": ["**/__pycache__"],
+  "pythonVersion": "3.10",
+  "extraPaths": ["src", "."],
+  "reportMissingModuleSource": "none"
+}

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RF-DETR CSV and Binary-Mask Training Guide</title>
+<style>
+:root{color-scheme:light;--ink:#18212b;--muted:#536273;--paper:#f7f9fb;--panel:#fff;--line:#d7e0e8;--accent:#146c94;--accent2:#d95d39}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}main{max-width:1100px;margin:auto;padding:32px 22px 70px}h1,h2{line-height:1.15}h1{font-size:clamp(2rem,5vw,4rem);max-width:800px}h2{margin-top:42px;color:var(--accent)}p,li{max-width:850px}.lead{font-size:1.2rem;color:var(--muted)}code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}code{background:#e9eff4;padding:.12em .35em;border-radius:4px}pre{overflow:auto;background:#14202b;color:#eaf3f8;padding:16px;border-radius:10px;box-shadow:0 8px 20px #18212b18}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:18px 0;box-shadow:0 5px 16px #18212b0d}svg{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:12px;margin:8px 0 22px}.small{color:var(--muted);font-size:.92rem}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.tag{display:inline-block;color:#fff;background:var(--accent);border-radius:999px;padding:3px 10px;margin-right:5px;font-size:.85rem}
+</style>
+</head>
+<body><main>
+<span class="tag">RF-DETR 1.8.3</span><span class="tag">COCO RLE</span><span class="tag">offline guide</span>
+<h1>Fine-tune RF-DETR from CSV images and binary masks</h1>
+<p class="lead">This project converts a fixed CSV holdout assignment into the standard COCO directory layout expected by RF-DETR. It keeps the upstream training, evaluation, inference, checkpoint, and augmentation paths intact.</p>
+
+<div class="panel"><strong>Checked-out upstream source</strong><br>RF-DETR commit <code>f8c8d3c2ce8a043dbcad515794140b8ffff34733</code>, package version <code>1.8.3</code>. The adapter was added without upstream source modifications.</div>
+
+<h2>1. Environment setup</h2>
+<p>Use Python 3.10 or newer for RF-DETR 1.8.3. Preserve the existing Torch, TorchVision, TorchAudio, CUDA, and driver installation. Do not use a blanket upgrade.</p>
+<pre>python -m pip install -e . --no-deps
+python -m pip install -r requirements.txt
+python -m pip check
+nvidia-smi</pre>
+<p>Record any pre-existing <code>pip check</code> conflict instead of changing unrelated packages. Pretrained weights use RF-DETR's native cache. Set <code>RF_HOME</code> to choose the cache directory.</p>
+
+<h2>2. End-to-end flow</h2>
+<svg viewBox="0 0 1000 220" role="img" aria-label="CSV and masks flow to COCO, native RF-DETR training, evaluation, and inference">
+<g font-family="system-ui" font-size="20" text-anchor="middle"><rect x="25" y="70" width="170" height="80" rx="14" fill="#dceef7"/><text x="110" y="104">CSV rows</text><text x="110" y="130">images + masks</text><path d="M195 110h75" stroke="#146c94" stroke-width="5" marker-end="url(#a)"/><rect x="270" y="70" width="170" height="80" rx="14" fill="#e8f4e7"/><text x="355" y="104">COCO folders</text><text x="355" y="130">train / valid / test</text><path d="M440 110h75" stroke="#146c94" stroke-width="5" marker-end="url(#a)"/><rect x="515" y="70" width="170" height="80" rx="14" fill="#fff0d8"/><text x="600" y="104">RF-DETR</text><text x="600" y="130">native train()</text><path d="M685 110h75" stroke="#146c94" stroke-width="5" marker-end="url(#a)"/><rect x="760" y="70" width="215" height="80" rx="14" fill="#fbe4df"/><text x="867" y="104">checkpoint</text><text x="867" y="130">evaluate + infer</text></g><defs><marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0 0 9 3 0 6z" fill="#146c94"/></marker></defs>
+</svg>
+
+<h2>3. Expected CSV schema</h2>
+<p>Column names are never hardcoded. Supply them with <code>--image-col</code>, <code>--mask-col</code>, and <code>--split-col</code>. Add <code>--class-col</code> when rows contain classes; otherwise the single category is <code>foreground</code>.</p>
+<pre>image_path,mask_path,holdout,class_name
+frames/scene_CAM1_001.png,masks/scene_CAM1_001_binary.png,train,crack
+frames/foo_cam2_bar.png,masks/foo_cam2_bar_binary.png,val,crack</pre>
+<p>Relative paths are resolved from the CSV directory. Absolute paths are accepted. Split values are <code>train</code>, <code>val</code>, <code>valid</code>, or <code>test</code>; <code>val</code> becomes <code>valid</code>. The CSV is authoritative and no random split is performed. Camera tags use boundary-aware, case-insensitive matching for <code>cam1</code>, <code>cam2</code>, and <code>cam3</code>; they are stored in the manifest, not injected into COCO.</p>
+
+<h2>4. Convert masks to COCO</h2>
+<pre>python tools/prepare_csv_mask_coco.py labels.csv prepared_dataset \
+  --image-col image_path --mask-col mask_path --split-col holdout \
+  --class-col class_name --instance-mode components</pre>
+<p>The default treats every non-zero mask pixel as foreground. <code>components</code> creates one instance per 8-connected component; <code>union</code> creates one instance for all foreground pixels. JSON-safe compressed RLE, area, COCO <code>[x,y,width,height]</code> boxes, category IDs, and <code>iscrowd=0</code> are generated. Empty masks are excluded with a warning; use <code>--keep-empty</code> for negative/background images. Images are copied by default; use <code>--link-mode symlink</code> or <code>hardlink</code> when appropriate.</p>
+<pre>prepared_dataset/
+├── train/_annotations.coco.json
+├── valid/_annotations.coco.json
+├── test/_annotations.coco.json
+└── manifest.json</pre>
+
+<h2>5. Binary mask conversion</h2>
+<svg viewBox="0 0 1000 245" role="img" aria-label="Binary mask becomes components, then COCO RLE and bounding boxes"><g font-family="system-ui" font-size="20" text-anchor="middle"><rect x="30" y="70" width="190" height="100" rx="14" fill="#dceef7"/><text x="125" y="112">non-zero</text><text x="125" y="140">binary pixels</text><path d="M220 120h100" stroke="#146c94" stroke-width="5" marker-end="url(#b)"/><rect x="320" y="70" width="200" height="100" rx="14" fill="#e8f4e7"/><text x="420" y="112">8-connected</text><text x="420" y="140">components</text><path d="M520 120h100" stroke="#146c94" stroke-width="5" marker-end="url(#b)"/><rect x="620" y="70" width="160" height="100" rx="14" fill="#fff0d8"/><text x="700" y="112">RLE</text><text x="700" y="140">segmentation</text><path d="M780 120h80" stroke="#146c94" stroke-width="5" marker-end="url(#b)"/><rect x="860" y="70" width="110" height="100" rx="14" fill="#fbe4df"/><text x="915" y="112">bbox</text><text x="915" y="140">+ area</text></g><defs><marker id="b" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0 0 9 3 0 6z" fill="#146c94"/></marker></defs></svg>
+
+<h2>6. Validate before training</h2>
+<pre>python tools/validate_coco_dataset.py prepared_dataset
+python tools/validate_coco_dataset.py prepared_dataset --allow-unknown-camera</pre>
+<p>Validation fails on missing/unreadable files, size mismatches, invalid splits, duplicate source rows, split leakage, malformed COCO, invalid boxes/areas/categories/RLE, empty train or valid folders, and camera tags outside the three known cameras unless the explicit unknown bucket is enabled. It loads all annotations with <code>pycocotools.COCO</code>, round-trips every RLE, writes <code>validation_report.json</code>, and saves sample overlays in <code>validation_overlays/</code>.</p>
+
+<h2>7. Tiny COCO smoke dataset</h2>
+<p>The upstream checkout includes <code>src/rfdetr/datasets/synthetic.py</code>. This repository also provides a dependency-light RLE smoke generator so validation can be checked without downloading COCO.</p>
+<pre>python tools/create_tiny_coco.py smoke_dataset
+python tools/validate_coco_dataset.py smoke_dataset</pre>
+
+<h2>8. Fine-tune for one GPU</h2>
+<pre>CUDA_VISIBLE_DEVICES=0 python train_custom.py \
+  --dataset-dir prepared_dataset --model-variant seg-nano \
+  --epochs 1 --batch-size 1 --grad-accum-steps 1 \
+  --resolution 312 --device cuda:0 \
+  --output-dir outputs/custom_csv_mask</pre>
+<p>Segmentation Nano is the smallest Apache-licensed segmentation variant in the checked-out revision and is the smoke-test default. Change the model variant, resolution, epochs, batch size, gradient accumulation, worker count, seed, and output directory through CLI flags. RF-DETR keeps its native augmentations, loss, EMA, checkpoint callbacks, logs, and COCO metrics.</p>
+
+<h2>9. Checkpoint, evaluation, and inference</h2>
+<svg viewBox="0 0 1000 220" role="img" aria-label="Checkpoint loaded by RFDETR from checkpoint then evaluated and used for inference"><g font-family="system-ui" font-size="20" text-anchor="middle"><rect x="40" y="70" width="220" height="80" rx="14" fill="#fbe4df"/><text x="150" y="105">checkpoint_best_*</text><text x="150" y="132">.pth</text><path d="M260 110h100" stroke="#146c94" stroke-width="5" marker-end="url(#c)"/><rect x="360" y="70" width="250" height="80" rx="14" fill="#dceef7"/><text x="485" y="105">RFDETR.from_checkpoint</text><text x="485" y="132">supported loader</text><path d="M610 110h90" stroke="#146c94" stroke-width="5" marker-end="url(#c)"/><rect x="700" y="35" width="240" height="55" rx="14" fill="#e8f4e7"/><text x="820" y="70">evaluate_custom.py</text><rect x="700" y="130" width="240" height="55" rx="14" fill="#fff0d8"/><text x="820" y="165">infer_custom.py</text></g><defs><marker id="c" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0 0 9 3 0 6z" fill="#146c94"/></marker></defs></svg>
+<pre>CUDA_VISIBLE_DEVICES=0 python evaluate_custom.py \
+  --checkpoint outputs/custom_csv_mask/checkpoint_best_total.pth \
+  --dataset-dir prepared_dataset --split test --device cuda:0 \
+  --output outputs/custom_csv_mask/test_metrics.json
+
+CUDA_VISIBLE_DEVICES=0 python infer_custom.py \
+  --checkpoint outputs/custom_csv_mask/checkpoint_best_total.pth \
+  --dataset-dir prepared_dataset --confidence 0.5 \
+  --output-dir outputs/custom_csv_mask/predictions</pre>
+<p>Evaluation reports box and mask metrics when the selected RF-DETR segmentation model exposes both. Inference writes a visualized prediction per test image and a machine-readable <code>predictions.json</code>.</p>
+
+<h2>10. Pretrained-weight behavior and offline fallback</h2>
+<pre>python tools/verify_pretrained.py --model-variant seg-nano \
+  --rf-home .rf_home_check --output pretrained_verification.json</pre>
+<p>The verifier records the model class, expected checkpoint filename, RF-DETR cache path, existence before construction, and existence after construction. The constructor's native downloader remains the default. For offline use, place the exact checkpoint filename in the directory named by <code>RF_HOME</code> before constructing the model.</p>
+
+<h2>11. Troubleshooting</h2>
+<div class="grid"><div class="panel"><strong>Missing file or size mismatch</strong><br>Check CSV-relative paths and ensure the mask has exactly the source image dimensions.</div><div class="panel"><strong>Unknown camera</strong><br>Rename or provide an explicit review path, then use <code>--allow-unknown-camera</code> only when the bucket is intentional.</div><div class="panel"><strong>No pretrained download</strong><br>Inspect <code>RF_HOME</code>, filename, network access, and <code>pretrained_verification.json</code>.</div><div class="panel"><strong>Checkpoint load failure</strong><br>Use the supported RF-DETR checkpoint path and keep the model variant/license compatible with the checked-out revision.</div></div>
+<p class="small">This guide is self-contained: styling and all diagrams are inline. No network is needed to read it.</p>
+</main></body></html>
